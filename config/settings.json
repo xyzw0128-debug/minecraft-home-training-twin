@@ -1,0 +1,703 @@
+{
+  "_meta": {
+    "project": "exercise_adventure_twin",
+    "title_ko": "운동으로 길을 여는 마인크래프트 어드벤처 — 자세 추정 기반 홈트레이닝 디지털 트윈 시스템",
+    "schema_version": "1.0.0",
+    "design_doc": "docs/architecture.md",
+    "coordinate_note": "course.* 의 모든 블록 좌표는 origin_design=[100,64,100] 기준으로 산출한 절대좌표다. origin 을 바꾸면 builder/motion 은 (origin - origin_design) 만큼 모든 좌표를 평행이동한다. 플레이어 이동 좌표는 항상 (x+0.5, y, z+0.5) 블록 중앙 보정을 적용한다(y 는 슬래브 0.5 등 실수 허용).",
+    "secret_note": "rcon.password 는 기본값일 뿐이며 코드는 환경변수 FIT_RCON_PASSWORD 를 최우선으로 사용한다."
+  },
+
+  "player": {
+    "name": "GuiltyDagger"
+  },
+
+  "network": {
+    "pc_ip": "192.168.75.25",
+    "pi_ip": "192.168.75.9",
+    "pi_eth_ipv6": "fe80::5ce4:8fc6:e35b:4f76%8",
+    "pi_ssh_user": "lael"
+  },
+
+  "paths": {
+    "pc_root": ".",
+    "pi_root": "/home/lael/Project/exercise_adventure_twin",
+    "pi_venv": "/home/lael/Project/exercise_adventure_twin/venv",
+    "pi_python": "python3.11",
+    "pose_model": "models/pose_landmarker_lite.task",
+    "pose_model_url": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+    "ncube_dir_pi": "/home/lael/Project/nCube-Thyme-Nodejs-2.3.3",
+    "minecraft_server_dir": "C:\\Projects\\school\\minecraft server",
+    "log_dir": "logs"
+  },
+
+  "mobius": {
+    "pc_host": "127.0.0.1",
+    "lan_host": "192.168.75.25",
+    "http_port": 7579,
+    "ws_port": 7577,
+    "cse_base": "Mobius",
+    "cse_id": "Mobius2",
+    "ae_name": "SOPHIE_DEMO",
+    "origin": "SSOPHIE_DEMO",
+    "containers": {
+      "exercise": "exercise",
+      "status": "exercise_status"
+    },
+    "paths": {
+      "ae": "/Mobius/SOPHIE_DEMO",
+      "exercise": "/Mobius/SOPHIE_DEMO/exercise",
+      "exercise_la": "/Mobius/SOPHIE_DEMO/exercise/la",
+      "status": "/Mobius/SOPHIE_DEMO/exercise_status",
+      "status_la": "/Mobius/SOPHIE_DEMO/exercise_status/la"
+    },
+    "content_types": {
+      "container": "application/vnd.onem2m-res+json; ty=3",
+      "cin": "application/vnd.onem2m-res+json; ty=4",
+      "sub": "application/vnd.onem2m-res+json; ty=23"
+    },
+    "ri_prefix": "eat",
+    "request_timeout_sec": 3.0,
+    "ensure_containers_on_start": true,
+    "post_initial_status_on_start": true,
+    "fallback_poll_interval_sec": 1.0
+  },
+
+  "mqtt": {
+    "host": "127.0.0.1",
+    "port": 1883,
+    "client_id": "exercise_adventure_twin",
+    "keepalive": 60,
+    "qos": 0,
+    "req_topic": "/oneM2M/req/Mobius2/SSOPHIE_DEMO/json",
+    "resp_topic": "/oneM2M/resp/Mobius2/SSOPHIE_DEMO/json",
+    "send_notify_response": true,
+    "reconnect_min_sec": 1,
+    "reconnect_max_sec": 30
+  },
+
+  "subscription": {
+    "parent_path": "/Mobius/SOPHIE_DEMO/exercise",
+    "rn": "sub_exercise",
+    "path": "/Mobius/SOPHIE_DEMO/exercise/sub_exercise",
+    "nu": ["mqtt://127.0.0.1/SSOPHIE_DEMO?ct=json"],
+    "enc_net": [3],
+    "exc": 0,
+    "recreate_on_start": true
+  },
+
+  "tas": {
+    "host": "127.0.0.1",
+    "port": 3105,
+    "ctname": "exercise",
+    "eof": "<EOF>",
+    "con_mode": "string",
+    "con_mode_options": ["dict", "string"],
+    "ensure_ascii": true,
+    "connect_timeout_sec": 3.0,
+    "reconnect_backoff_sec": [1, 2, 4, 8],
+    "queue_max": 100
+  },
+
+  "stage_sync": {
+    "enabled": true,
+    "host_key": "lan_host",
+    "path": "/Mobius/SOPHIE_DEMO/exercise_status/la",
+    "poll_interval_sec": 1.0,
+    "timeout_sec": 2.0,
+    "stage_to_exercise": {
+      "cliff": "squat",
+      "valley": "plank",
+      "wall": "pushup",
+      "cleared": "none"
+    },
+    "default_exercise": "squat"
+  },
+
+  "keyboard": {
+    "squat": "1",
+    "plank": "2",
+    "pushup": "3",
+    "auto_sync": "a",
+    "reset": "r",
+    "quit": "q"
+  },
+
+  "camera": {
+    "index": 0,
+    "width": 640,
+    "height": 480,
+    "fps": 30,
+    "mirror": false,
+    "show_window": true,
+    "window_name": "Exercise Adventure - Pose"
+  },
+
+  "pose": {
+    "api": "mediapipe.tasks.vision.PoseLandmarker",
+    "mediapipe_version": ">=0.10.14",
+    "running_mode": "VIDEO",
+    "num_poses": 1,
+    "min_pose_detection_confidence": 0.5,
+    "min_pose_presence_confidence": 0.5,
+    "min_tracking_confidence": 0.5,
+    "landmarks": {
+      "left":  { "shoulder": 11, "elbow": 13, "wrist": 15, "hip": 23, "knee": 25, "ankle": 27 },
+      "right": { "shoulder": 12, "elbow": 14, "wrist": 16, "hip": 24, "knee": 26, "ankle": 28 }
+    },
+    "side_switch_margin": 0.3,
+    "min_side_visibility_mean": 0.5,
+    "min_joint_visibility": 0.5,
+    "median_window": 3,
+    "ema_alpha": 0.4,
+    "max_dt_sec": 0.25,
+    "no_pose_reset_sec": 2.0
+  },
+
+  "exercise": {
+    "tolerance_deg": 0.0,
+
+    "squat": {
+      "stand_deg": 155.0,
+      "descent_start_deg": 145.0,
+      "down_deg": 100.0,
+      "shallow_max_deg": 135.0,
+      "min_rep_sec": 0.6,
+      "max_rep_sec": 10.0,
+      "cooldown_sec": 0.4,
+      "enter_confirm_frames": 2,
+      "exit_confirm_frames": 2
+    },
+
+    "pushup": {
+      "ready_deg": 155.0,
+      "descent_start_deg": 145.0,
+      "down_deg": 95.0,
+      "shallow_max_deg": 135.0,
+      "body_line_min_deg": 160.0,
+      "max_torso_incline_deg": 45.0,
+      "min_rep_sec": 0.8,
+      "max_rep_sec": 10.0,
+      "cooldown_sec": 0.8,
+      "enter_confirm_frames": 3,
+      "exit_confirm_frames": 3
+    },
+
+    "plank": {
+      "body_line_min_deg": 160.0,
+      "tick_sec": 2.0,
+      "sag_invalid_sec": 1.5,
+      "sag_repeat_sec": 3.0,
+      "max_body_incline_deg": 35.0
+    },
+
+    "scoring": {
+      "squat":  { "ideal_knee_deg": 85.0,  "knee_penalty_per_deg": 2.0 },
+      "pushup": { "ideal_elbow_deg": 80.0, "elbow_penalty_per_deg": 2.0, "ideal_body_line_deg": 170.0, "body_penalty_per_deg": 3.0 },
+      "plank":  { "ideal_body_line_deg": 172.0, "body_penalty_per_deg": 3.0 }
+    },
+
+    "feedback": {
+      "OK": {
+        "squat": "좋아요! 정확한 스쿼트입니다",
+        "pushup": "좋아요! 정확한 푸시업입니다",
+        "plank": "좋아요! 몸통 일직선 유지 중 ({hold_sec:.0f}초)"
+      },
+      "SQUAT_DEPTH": "무릎을 {squat_down_deg:g}도 이하로 더 깊게 굽혀주세요",
+      "BODY_LINE": "허리와 다리를 일직선({body_line_min_deg:g}도 이상)으로 유지하세요",
+      "INCOMPLETE_REP": "팔꿈치를 {pushup_down_deg:g}도 이하까지 굽혀 가슴을 더 내려주세요",
+      "PLANK_SAG": "허리가 처졌습니다. 어깨-엉덩이-발목을 일직선({body_line_min_deg:g}도 이상)으로 유지하세요"
+    }
+  },
+
+  "game": {
+    "stage_order": ["cliff", "valley", "wall", "cleared"],
+    "default_difficulty": "normal",
+    "difficulty_order": ["easy", "normal", "hard"],
+    "difficulties": {
+      "easy":   { "label_ko": "쉬움",   "tolerance_deg": 10.0, "goals": { "cliff": 3,  "valley": 12.0, "wall": 3 } },
+      "normal": { "label_ko": "보통",   "tolerance_deg": 0.0,  "goals": { "cliff": 5,  "valley": 24.0, "wall": 5 } },
+      "hard":   { "label_ko": "어려움", "tolerance_deg": 0.0,  "goals": { "cliff": 10, "valley": 36.0, "wall": 10 } }
+    },
+    "stages": {
+      "cliff": {
+        "label_ko": "1단계 절벽",
+        "exercise": "squat",
+        "unit": "rep",
+        "goal": 5,
+        "segments": 5,
+        "reward": { "mode": "per_rep", "item": "minecraft:coal", "amount": 1, "status_key": "coal" }
+      },
+      "valley": {
+        "label_ko": "2단계 계곡",
+        "exercise": "plank",
+        "unit": "sec",
+        "goal": 24.0,
+        "tick_sec": 2.0,
+        "segments": 12,
+        "reward": { "mode": "every_sec", "every_sec": 12.0, "item": "minecraft:diamond", "amount": 1, "status_key": "diamond" }
+      },
+      "wall": {
+        "label_ko": "3단계 돌벽",
+        "exercise": "pushup",
+        "unit": "rep",
+        "goal": 5,
+        "segments": 5,
+        "reward": { "mode": "per_rep", "item": "minecraft:iron_ingot", "amount": 1, "status_key": "iron" }
+      }
+    },
+    "dedupe_window": 256,
+    "mismatch_hint_cooldown_sec": 10.0
+  },
+
+  "rcon": {
+    "host": "127.0.0.1",
+    "port": 25575,
+    "password": "fitquest1234",
+    "password_env": "FIT_RCON_PASSWORD",
+    "timeout_sec": 5.0,
+    "escape_non_ascii": true,
+    "max_command_bytes": 1400,
+    "reconnect_attempts": 5,
+    "reconnect_backoff_sec": 1.0
+  },
+
+  "raspberryjuice": {
+    "enabled": true,
+    "role": "auxiliary_healthcheck_only",
+    "host": "127.0.0.1",
+    "port": 4711,
+    "location": "ABSOLUTE",
+    "fail_silently": true
+  },
+
+  "minecraft": {
+    "server_version": "Spigot 26.3",
+    "level_name": "world_exercise_adventure",
+    "init_commands": [
+      "gamerule fallDamage false",
+      "gamerule sendCommandFeedback false",
+      "gamerule doDaylightCycle false",
+      "gamerule doWeatherCycle false",
+      "gamerule commandBlockOutput false",
+      "time set day",
+      "effect give GuiltyDagger minecraft:resistance infinite 255 true"
+    ],
+    "extra_init_commands": [
+      "weather clear",
+      "gamemode adventure GuiltyDagger",
+      "spawnpoint GuiltyDagger 107 64 100"
+    ],
+    "gamerule_fallbacks": {
+      "fallDamage": "fall_damage",
+      "sendCommandFeedback": "send_command_feedback",
+      "doDaylightCycle": "advance_time",
+      "doWeatherCycle": "advance_weather",
+      "commandBlockOutput": "command_block_output"
+    },
+    "player_wait_timeout_sec": 300,
+    "player_poll_sec": 2.0,
+    "error_markers": [
+      "Unknown or incomplete command",
+      "Incorrect argument",
+      "Unknown game rule",
+      "Invalid",
+      "Expected",
+      "No player was found",
+      "No entity was found",
+      "That position is not loaded",
+      "Too many blocks"
+    ],
+    "benign_markers": [
+      "Could not set the block",
+      "No blocks were filled",
+      "Nothing changed"
+    ]
+  },
+
+  "course": {
+    "origin_design": [100, 64, 100],
+    "origin": [100, 64, 100],
+    "center_z": 100,
+    "yaw_east": -90.0,
+    "bounds": { "min": [96, 54, 88], "max": [199, 110, 112] },
+    "forceload": { "from_xz": [96, 88], "to_xz": [199, 112] },
+    "fill_max_blocks": 32768,
+    "entity_tag_root": "eat",
+
+    "terrain": {
+      "foundation": { "from": [96, 55, 88], "to": [199, 62, 112], "block": "minecraft:stone" },
+      "surface":    { "from": [96, 63, 88], "to": [199, 63, 112], "block": "minecraft:grass_block" },
+      "clear":      { "from": [96, 64, 88], "to": [199, 110, 112], "block": "minecraft:air" }
+    },
+
+    "safety_nets": [
+      { "name": "course_floor_net", "from": [96, 54, 88],  "to": [199, 54, 112], "block": "minecraft:barrier" },
+      { "name": "valley_catch_net", "from": [144, 82, 99], "to": [167, 82, 101], "block": "minecraft:barrier" }
+    ],
+
+    "palette_hash": "h(x,y,z) = (((x*73856093) ^ (y*19349663) ^ (z*83492791)) & 0x7fffffff) % 100 ; 누적 가중치 구간으로 블록 선택",
+    "palettes": {
+      "plaza_floor":  [["minecraft:stone_bricks", 60], ["minecraft:mossy_stone_bricks", 25], ["minecraft:cracked_stone_bricks", 10], ["minecraft:polished_andesite", 5]],
+      "cliff_face":   [["minecraft:deepslate_bricks", 45], ["minecraft:cracked_deepslate_bricks", 25], ["minecraft:cobbled_deepslate", 20], ["minecraft:mossy_cobblestone", 10]],
+      "cliff_base":   [["minecraft:mossy_cobblestone", 50], ["minecraft:cobbled_deepslate", 50]],
+      "cliff_top":    [["minecraft:moss_block", 50], ["minecraft:mossy_cobblestone", 30], ["minecraft:cobbled_deepslate", 20]],
+      "gorge_wall":   [["minecraft:deepslate", 40], ["minecraft:cobbled_deepslate", 30], ["minecraft:tuff", 20], ["minecraft:deepslate_bricks", 10]],
+      "gorge_floor":  [["minecraft:smooth_basalt", 60], ["minecraft:deepslate", 40]],
+      "far_bank_top": [["minecraft:grass_block", 40], ["minecraft:moss_block", 40], ["minecraft:coarse_dirt", 20]],
+      "castle_wall":  [["minecraft:stone_bricks", 60], ["minecraft:cracked_stone_bricks", 20], ["minecraft:mossy_stone_bricks", 20]]
+    },
+
+    "plaza": {
+      "floor": { "from": [100, 63, 93], "to": [119, 63, 107], "palette": "plaza_floor" },
+      "center_block": { "pos": [107, 63, 100], "block": "minecraft:chiseled_stone_bricks" },
+      "walkway": { "from": [100, 63, 99], "to": [119, 63, 101], "block": "minecraft:stone_bricks" },
+      "moss_carpet": { "y": 64, "chance_pct": 8, "exclude_z": [99, 101], "block": "minecraft:moss_carpet" },
+      "corner_lantern_posts": [[101, 64, 94], [101, 64, 106], [113, 64, 94], [113, 64, 106]],
+      "post_block": "minecraft:stone_brick_wall",
+      "post_height": 2,
+      "post_lantern": "minecraft:lantern[hanging=false]",
+      "gate": {
+        "x": 114,
+        "pillars": [{ "from": [114, 64, 97], "to": [114, 67, 98] }, { "from": [114, 64, 102], "to": [114, 67, 103] }],
+        "lintel": { "from": [114, 68, 97], "to": [114, 69, 103] },
+        "block": "minecraft:stone_bricks",
+        "arch_stairs": [
+          { "pos": [114, 67, 99],  "block": "minecraft:stone_brick_stairs[facing=north,half=top]" },
+          { "pos": [114, 67, 101], "block": "minecraft:stone_brick_stairs[facing=south,half=top]" }
+        ],
+        "keystone": { "pos": [114, 68, 100], "block": "minecraft:chiseled_stone_bricks" },
+        "top_lanterns": [[114, 70, 97], [114, 70, 103]]
+      },
+      "displays": [
+        { "tag": "eat_welcome", "pos": [114.5, 71.2, 100.5], "scale": 1.6, "text": "운동으로 길을 여는 마인크래프트 어드벤처", "color": "gold", "bold": true },
+        { "tag": "eat_info", "pos": [107.5, 69.2, 95.2], "scale": 1.0, "text": "1단계 절벽: 스쿼트\n2단계 계곡: 플랭크\n3단계 돌벽: 푸시업\n자세가 바르면 길이 열립니다!", "color": "white", "bold": false }
+      ]
+    },
+
+    "control_panel": {
+      "note": "action 버튼은 storage 의 key 에 값을 쓰고 트윈이 poll_interval_sec 마다 읽는다. command 버튼은 트윈 없이 동작한다. base 에 redstone_block 을 쓰면 커맨드 블록이 항상 켜져 버튼이 듣지 않는다.",
+      "storage": "adventure:ui",
+      "key": "action",
+      "poll_interval_sec": 0.25,
+      "demo_interval_sec": 0.8,
+      "command_block": "minecraft:command_block[facing=north]",
+      "chain_block": "minecraft:chain_command_block[facing=north]",
+      "clear_box": { "from": [102, 64, 94], "to": [112, 67, 96] },
+      "pillars": {
+        "positions": [[103, 64, 95], [111, 64, 95]],
+        "height": 3,
+        "block": "minecraft:chiseled_stone_bricks",
+        "lantern": "minecraft:lantern[hanging=false]"
+      },
+      "difficulty_display": { "tag": "eat_difficulty_display", "pos": [107.5, 67.6, 95.5], "scale": 1.2 },
+      "buttons": [
+        {
+          "label": { "tag": "eat_panel", "pos": [104.5, 66.35, 95.5], "scale": 0.7, "text": "[▶ 시연용 실행]", "color": "green", "bold": true },
+          "base": { "pos": [104, 64, 95], "block": "minecraft:emerald_block" },
+          "command_pos": [104, 65, 95],
+          "button": { "pos": [104, 65, 96], "block": "minecraft:oak_button[face=wall,facing=south]" },
+          "action": "demo_full"
+        },
+        {
+          "label": { "tag": "eat_panel", "pos": [106.5, 66.35, 95.5], "scale": 0.7, "text": "[↺ 초기화]", "color": "gold", "bold": true },
+          "base": { "pos": [106, 64, 95], "block": "minecraft:gold_block" },
+          "command_pos": [106, 65, 95],
+          "button": { "pos": [106, 65, 96], "block": "minecraft:oak_button[face=wall,facing=south]" },
+          "action": "reset"
+        },
+        {
+          "label": { "tag": "eat_panel", "pos": [108.5, 66.35, 95.5], "scale": 0.7, "text": "[✕ 인벤토리 제거]", "color": "red", "bold": true },
+          "base": { "pos": [108, 64, 95], "block": "minecraft:redstone_ore" },
+          "command_pos": [108, 65, 95],
+          "button": { "pos": [108, 65, 96], "block": "minecraft:oak_button[face=wall,facing=south]" },
+          "command": "clear @p",
+          "chain": { "pos": [108, 65, 94], "command": "title @p actionbar {text:\"인벤토리를 비웠습니다\",color:\"yellow\"}" }
+        },
+        {
+          "label": { "tag": "eat_panel", "pos": [110.5, 66.35, 95.5], "scale": 0.7, "text": "[★ 난이도 변경]", "color": "aqua", "bold": true },
+          "base": { "pos": [110, 64, 95], "block": "minecraft:lapis_block" },
+          "command_pos": [110, 65, 95],
+          "button": { "pos": [110, 65, 96], "block": "minecraft:oak_button[face=wall,facing=south]" },
+          "action": "cycle_difficulty"
+        }
+      ],
+      "retry": {
+        "label": { "tag": "eat_retry", "pos": [184.5, 86.35, 103.2], "scale": 1.0, "text": "↺ 다시 도전\n(클릭 시 시작 광장으로)", "color": "green", "bold": true },
+        "base": { "pos": [184, 84, 103], "block": "minecraft:emerald_block" },
+        "command_pos": [184, 85, 103],
+        "button": { "pos": [184, 85, 102], "block": "minecraft:oak_button[face=wall,facing=north]" },
+        "action": "retry"
+      }
+    },
+
+    "highland": {
+      "from": [120, 64, 91],
+      "to": [191, 83, 109],
+      "base_block": "minecraft:deepslate_bricks",
+      "top_y": 83
+    },
+
+    "cliff": {
+      "x_range": [120, 143],
+      "face_x": 120,
+      "summit_top_y": 83,
+      "summit_feet_y": 84,
+      "corridor_z": [98, 102],
+      "path_z": [99, 101],
+      "rail_z": [98, 102],
+      "ladder_z": 100,
+      "segment": { "count": 5, "x0": 120, "floor0": 64, "dx": 4, "dy": 4 },
+      "blocks": {
+        "stair": "minecraft:stone_brick_stairs[facing=east,half=bottom]",
+        "landing": "minecraft:polished_deepslate",
+        "rail": "minecraft:cobblestone_wall[east=low,west=low,up=true]",
+        "ladder": "minecraft:ladder[facing=west]",
+        "vine_side": "minecraft:vine[east=true]",
+        "rail_lantern": "minecraft:lantern[hanging=false]"
+      },
+      "segment_ops_note": "(xs, F) = (x0 + dx*k, floor0 + dy*k), k=0..4. carve = air from F+dy_from to summit_top_y (dy_from > summit_top_y-F 이면 생략).",
+      "segment_ops": [
+        { "op": "carve", "dx": 0, "dy_from": 1, "z": [98, 102] },
+        { "op": "carve", "dx": 1, "dy_from": 2, "z": [98, 102] },
+        { "op": "carve", "dx": 2, "dy_from": 2, "z": [98, 102] },
+        { "op": "carve", "dx": 3, "dy_from": 4, "z": [98, 102] },
+        { "op": "fill",  "dx": 0, "dy": 0, "z": [99, 101], "block": "stair" },
+        { "op": "fill",  "dx": 1, "dy": 1, "z": [99, 101], "block": "stair" },
+        { "op": "fill",  "dx": 2, "dy": 1, "z": [99, 101], "block": "landing" },
+        { "op": "set",   "dx": 0, "dy": 1, "z_list": [98, 102], "block": "rail" },
+        { "op": "set",   "dx": 1, "dy": 2, "z_list": [98, 102], "block": "rail" },
+        { "op": "set",   "dx": 2, "dy": 2, "z_list": [98, 102], "block": "rail" },
+        { "op": "set",   "dx": 3, "dy": 4, "z_list": [98, 102], "block": "rail" },
+        { "op": "set",   "dx": 2, "dy": 2, "z_list": [100], "block": "ladder" },
+        { "op": "set",   "dx": 2, "dy": 3, "z_list": [100], "block": "ladder" },
+        { "op": "set",   "dx": 2, "dy": 2, "z_list": [99, 101], "block": "vine_side" },
+        { "op": "set",   "dx": 2, "dy": 3, "z_list": [99, 101], "block": "vine_side" },
+        { "op": "set",   "dx": 2, "dy": 3, "z_list": [98, 102], "block": "rail_lantern" }
+      ],
+      "segment_waypoints": [
+        { "dx": -1, "dy": 0, "kind": "start", "pitch": 0.0 },
+        { "dx": 0,  "dy": 1, "kind": "walk",  "pitch": -10.0 },
+        { "dx": 1,  "dy": 2, "kind": "walk",  "pitch": -10.0 },
+        { "dx": 2,  "dy": 2, "kind": "walk",  "pitch": -20.0 },
+        { "dx": 2,  "dy": 4, "kind": "climb", "pitch": -20.0 },
+        { "dx": 3,  "dy": 4, "kind": "hop",   "pitch": 0.0, "hop_height": 0.5 }
+      ],
+      "texture_faces": [
+        { "name": "west_face",    "from": [120, 64, 91],  "to": [120, 83, 109], "palette": "cliff_face", "base_band": { "y_max": 65, "palette": "cliff_base" } },
+        { "name": "north_side",   "from": [120, 64, 91],  "to": [143, 83, 91],  "palette": "cliff_face" },
+        { "name": "south_side",   "from": [120, 64, 109], "to": [143, 83, 109], "palette": "cliff_face" },
+        { "name": "corridor_n",   "from": [120, 64, 97],  "to": [139, 83, 97],  "palette": "cliff_face" },
+        { "name": "corridor_s",   "from": [120, 64, 103], "to": [139, 83, 103], "palette": "cliff_face" },
+        { "name": "summit_top",   "from": [120, 83, 91],  "to": [143, 83, 109], "palette": "cliff_top" }
+      ],
+      "vine_curtains": [
+        { "x": 119, "z": 93,  "top_y": 83, "length": 7 },
+        { "x": 119, "z": 95,  "top_y": 83, "length": 10 },
+        { "x": 119, "z": 96,  "top_y": 83, "length": 5 },
+        { "x": 119, "z": 104, "top_y": 83, "length": 9 },
+        { "x": 119, "z": 105, "top_y": 83, "length": 6 },
+        { "x": 119, "z": 107, "top_y": 83, "length": 11 }
+      ],
+      "hanging_lanterns": [
+        { "slab": [119, 76, 94],  "lantern": [119, 75, 94] },
+        { "slab": [119, 80, 96],  "lantern": [119, 79, 96] },
+        { "slab": [119, 72, 106], "lantern": [119, 71, 106] }
+      ],
+      "overhang_slab": "minecraft:deepslate_brick_slab[type=top]",
+      "hanging_lantern_block": "minecraft:lantern[hanging=true]",
+      "sign": { "tag": "eat_sign_cliff", "pos": [118.5, 67.5, 97.5], "text": "1단계 · 절벽 — 스쿼트", "color": "yellow" }
+    },
+
+    "valley": {
+      "gorge": { "from": [144, 56, 92], "to": [167, 83, 108] },
+      "floor": { "from": [144, 55, 92], "to": [167, 55, 108], "palette": "gorge_floor" },
+      "wall_faces": [
+        { "from": [143, 56, 92],  "to": [143, 83, 108], "palette": "gorge_wall" },
+        { "from": [168, 56, 92],  "to": [168, 83, 108], "palette": "gorge_wall" },
+        { "from": [144, 56, 91],  "to": [167, 83, 91],  "palette": "gorge_wall" },
+        { "from": [144, 56, 109], "to": [167, 83, 109], "palette": "gorge_wall" }
+      ],
+      "mist": [
+        { "y": 60, "block": "minecraft:blue_stained_glass",       "rule": "(x+z)%3==0" },
+        { "y": 63, "block": "minecraft:light_blue_stained_glass", "rule": "(3*x+z)%7==0" }
+      ],
+      "floor_soul_lanterns": { "y": 56, "x": [146, 150, 154, 158, 162, 166], "z": [95, 105], "block": "minecraft:soul_lantern[hanging=false]" },
+      "beam_y": 83,
+      "deck_y": 84,
+      "feet_y": 84.5,
+      "path_z": [99, 101],
+      "rail_z": [98, 102],
+      "segment": { "count": 12, "x0": 144, "dx": 2 },
+      "lantern_every": 3,
+      "blocks": {
+        "beam": "minecraft:stripped_spruce_log[axis=x]",
+        "deck": "minecraft:oak_slab[type=bottom]",
+        "rail": "minecraft:spruce_fence[east=true,west=true]",
+        "post": "minecraft:spruce_fence",
+        "post_lantern": "minecraft:lantern[hanging=false]",
+        "under_lantern": "minecraft:soul_lantern[hanging=true]"
+      },
+      "segment_rule": "tick i(1..12): a=144+2(i-1), b=a+1. x∈{a,b}: beam(x,83,98/102), deck(x,84,99..101), rail(x,84,98/102). i%3==0: post(b,85,98/102)+post_lantern(b,86,98/102)+under_lantern(b,82,98/102). 이동 목표 (b+0.5, 84.5, 100.5).",
+      "abutments": [
+        { "x": 143, "deck": [[143, 84, 99], [143, 84, 101]], "rails": [[143, 84, 98], [143, 84, 102]] },
+        { "x": 168, "deck": [[168, 84, 99], [168, 84, 101]], "rails": [[168, 84, 98], [168, 84, 102]] }
+      ],
+      "pitch": 5.0,
+      "sign": { "tag": "eat_sign_valley", "pos": [141.5, 87.2, 97.5], "text": "2단계 · 계곡 — 플랭크", "color": "aqua" }
+    },
+
+    "far_bank": {
+      "top": { "from": [168, 83, 91], "to": [173, 83, 109], "palette": "far_bank_top" },
+      "approach_path": { "from": [168, 83, 99], "to": [173, 83, 101], "palette": "plaza_floor" }
+    },
+
+    "wall": {
+      "body": { "from": [174, 84, 91], "to": [176, 93, 109], "palette": "castle_wall" },
+      "crenel": { "y": 94, "rule": "z%2==1", "block": "minecraft:stone_bricks" },
+      "towers": [
+        { "from": [173, 84, 91],  "to": [177, 97, 93],  "palette": "castle_wall" },
+        { "from": [173, 84, 107], "to": [177, 97, 109], "palette": "castle_wall" }
+      ],
+      "tower_merlons": { "y": 98, "block": "minecraft:stone_brick_wall", "positions": [[173, 91], [177, 91], [173, 93], [177, 93], [173, 107], [177, 107], [173, 109], [177, 109]] },
+      "passage": { "x": [174, 176], "y": [84, 86], "z": [99, 101], "initial_block": "minecraft:stone_bricks" },
+      "keystone": { "pos": [174, 87, 100], "block": "minecraft:chiseled_stone_bricks" },
+      "arrow_slits": { "positions": [[174, 90, 96], [174, 90, 104]], "block": "minecraft:iron_bars" },
+      "gate_posts": { "positions": [[173, 84, 97], [173, 84, 103]], "block": "minecraft:stone_brick_wall", "height": 2, "lantern": "minecraft:lantern[hanging=false]" },
+      "crack_block": "minecraft:cracked_stone_bricks",
+      "rep_stages_note": "break/crack 원소는 [x,z] 열이며 passage y 84..86 세 칸 전체에 적용. advance_x 는 이동 목표 블록 x (중앙 보정 +0.5).",
+      "rep_stages": [
+        { "rep": 1, "break": [[174, 100]],                         "crack": [[174, 99], [174, 101]],             "advance_x": 172 },
+        { "rep": 2, "break": [[174, 99], [174, 101]],              "crack": [[175, 99], [175, 100], [175, 101]], "advance_x": 173 },
+        { "rep": 3, "break": [[175, 100]],                         "crack": [],                                  "advance_x": 174 },
+        { "rep": 4, "break": [[175, 99], [175, 101]],              "crack": [[176, 99], [176, 100], [176, 101]], "advance_x": 175 },
+        { "rep": 5, "break": [[176, 99], [176, 100], [176, 101]], "crack": [],                                  "advance_x": 176 }
+      ],
+      "debris_particle_block": "minecraft:stone_bricks",
+      "sign": { "tag": "eat_sign_wall", "pos": [171.5, 88.5, 97.5], "text": "3단계 · 돌벽 — 푸시업", "color": "red" }
+    },
+
+    "vault": {
+      "shell": { "from": [177, 84, 93], "to": [191, 92, 107], "block": "minecraft:stone_bricks" },
+      "interior": { "from": [178, 84, 94], "to": [190, 91, 106] },
+      "floor": { "from": [178, 83, 94], "to": [190, 83, 106], "checker": ["minecraft:polished_andesite", "minecraft:smooth_stone"] },
+      "pilasters": { "block": "minecraft:chiseled_stone_bricks", "x": [180, 183, 186, 189], "z": [93, 107], "y": [84, 91] },
+      "skylight": { "from": [182, 92, 98], "to": [186, 92, 102], "block": "minecraft:glass" },
+      "entrance": {
+        "opening": { "from": [177, 84, 99], "to": [177, 87, 101] },
+        "arch_stairs": [
+          { "pos": [177, 87, 99],  "block": "minecraft:stone_brick_stairs[facing=north,half=top]" },
+          { "pos": [177, 87, 101], "block": "minecraft:stone_brick_stairs[facing=south,half=top]" }
+        ],
+        "keystone": { "pos": [177, 88, 100], "block": "minecraft:chiseled_stone_bricks" }
+      },
+      "slots": {
+        "coal":    { "origin": [180, 84, 95],  "per_row": 5, "axis": "x", "block": "minecraft:coal_block",    "base": { "from": [180, 83, 95], "to": [184, 83, 95], "block": "minecraft:polished_deepslate" } },
+        "iron":    { "origin": [180, 84, 105], "per_row": 5, "axis": "x", "block": "minecraft:iron_block",    "base": { "from": [180, 83, 105], "to": [184, 83, 105], "block": "minecraft:smooth_stone" } },
+        "diamond": { "origin": [188, 85, 99],  "per_row": 3, "axis": "z", "block": "minecraft:diamond_block", "pedestal": { "from": [188, 84, 99], "to": [188, 84, 101], "block": "minecraft:quartz_pillar" } }
+      },
+      "slot_rule": "slot i(0-based): axis=x → (ox + i%per_row, oy + i//per_row, oz); axis=z → (ox, oy + i//per_row, oz + i%per_row)",
+      "chests": {
+        "coal":    { "pos": [186, 84, 95],  "block": "minecraft:chest[facing=south]", "item": "minecraft:coal" },
+        "iron":    { "pos": [186, 84, 105], "block": "minecraft:chest[facing=north]", "item": "minecraft:iron_ingot" },
+        "diamond": { "pos": [189, 84, 100], "block": "minecraft:chest[facing=west]",  "item": "minecraft:diamond" }
+      },
+      "item_frames": [
+        { "pos": [190, 87, 98],  "facing": 4, "item": "minecraft:coal" },
+        { "pos": [190, 87, 100], "facing": 4, "item": "minecraft:diamond" },
+        { "pos": [190, 87, 102], "facing": 4, "item": "minecraft:iron_ingot" }
+      ],
+      "hanging_lanterns": [[180, 91, 97], [180, 91, 103], [188, 91, 97], [188, 91, 103]],
+      "gold_accents": [[178, 83, 94], [190, 83, 94], [178, 83, 106], [190, 83, 106]],
+      "labels": [
+        { "tag": "eat_label_coal",    "pos": [182.5, 87.0, 95.5],  "text": "석탄 보관소", "color": "dark_gray" },
+        { "tag": "eat_label_iron",    "pos": [182.5, 87.0, 105.5], "text": "철 보관소",   "color": "gray" },
+        { "tag": "eat_label_diamond", "pos": [188.5, 88.0, 100.5], "text": "다이아 제단", "color": "aqua" }
+      ],
+      "counter_display": { "tag": "eat_treasure_counter", "pos": [184.5, 89.5, 100.5], "scale": 1.4 },
+      "fireworks": [[184.5, 94.0, 100.5], [180.5, 94.0, 96.5], [188.5, 94.0, 104.5]],
+      "firework_colors": [16766720, 5636095, 16733525],
+      "final_position": [184, 84, 100]
+    },
+
+    "waypoints": {
+      "note": "블록 좌표. 이동 시 (x+0.5, y, z+0.5) 보정. y 는 실수 허용.",
+      "spawn": [107, 64, 100],
+      "intro": [[114, 64, 100], [119, 64, 100]],
+      "cliff_start": [119, 64, 100],
+      "cliff_to_valley": [[142, 84, 100], [143, 84.5, 100]],
+      "valley_start": [143, 84.5, 100],
+      "valley_to_wall": [[168, 84.5, 100], [171, 84, 100]],
+      "wall_start": [171, 84, 100],
+      "wall_to_vault": [[177, 84, 100], [184, 84, 100]],
+      "final": [184, 84, 100]
+    }
+  },
+
+  "motion": {
+    "mode": "key_hybrid",
+    "window_title_include": "minecraft",
+    "window_title_exclude": "launcher",
+    "key_poll_sec": 0.04,
+    "arrival_tolerance": 0.35,
+    "steer_lateral_tolerance": 0.25,
+    "stuck_timeout_sec": 0.7,
+    "stuck_min_move": 0.04,
+    "jump_pulse_sec": 0.12,
+    "step_interval_sec": 0.06,
+    "walk_step_blocks": 0.25,
+    "climb_step_blocks": 0.2,
+    "bridge_step_blocks": 0.22,
+    "hop_height": 0.5,
+    "hop_steps": 10,
+    "default_pitch": 0.0,
+    "footstep_every_blocks": 1.0,
+    "coord_decimals": 3,
+    "block_center_offset": 0.5,
+    "backlog_speedup_threshold": 2,
+    "backlog_step_interval_sec": 0.03
+  },
+
+  "hud": {
+    "bossbar": {
+      "progress_id": "adventure:progress",
+      "stage_colors": { "cliff": "yellow", "valley": "green", "wall": "red", "cleared": "purple" },
+      "stage_styles": { "cliff": "progress", "valley": "notched_12", "wall": "progress", "cleared": "progress" }
+    },
+    "title_times": { "fade_in": 10, "stay": 50, "fade_out": 15 },
+    "actionbar_on_rep": true,
+    "chat_on_invalid": true
+  },
+
+  "sounds": {
+    "step_stone": "minecraft:block.stone.step",
+    "step_ladder": "minecraft:block.ladder.step",
+    "step_wood": "minecraft:block.wood.step",
+    "build_stone": "minecraft:block.stone.place",
+    "build_wood": "minecraft:block.wood.place",
+    "wall_break": "minecraft:block.stone.break",
+    "wall_crack": "minecraft:block.stone.hit",
+    "valid": "minecraft:entity.experience_orb.pickup",
+    "invalid": "minecraft:block.note_block.bass",
+    "reward": "minecraft:entity.item.pickup",
+    "stage_clear": "minecraft:ui.toast.challenge_complete",
+    "difficulty": "minecraft:block.amethyst_block.chime",
+    "course_clear": "minecraft:entity.player.levelup",
+    "firework": "minecraft:entity.firework_rocket.launch"
+  },
+
+  "particles": {
+    "footstep": "minecraft:block{block_state:{Name:\"minecraft:stone_bricks\"}} ~ ~0.05 ~ 0.15 0.02 0.15 0.01 4 normal",
+    "landing": "minecraft:poof ~ ~0.1 ~ 0.25 0.05 0.25 0.01 8 normal",
+    "build": "minecraft:happy_villager",
+    "wall_debris": "minecraft:block{block_state:{Name:\"minecraft:stone_bricks\"}}",
+    "bridge_build": "minecraft:block{block_state:{Name:\"minecraft:oak_planks\"}}",
+    "reward": "minecraft:totem_of_undying"
+  },
+
+  "logging": {
+    "level": "INFO",
+    "file": "logs/exercise_adventure_twin.log",
+    "log_rcon_commands": false
+  }
+}

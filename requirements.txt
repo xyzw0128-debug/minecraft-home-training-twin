@@ -1,0 +1,5 @@
+paho-mqtt>=1.6
+requests>=2.31
+mcpi>=1.2.1
+mediapipe>=0.10.14
+numpy>=1.24
