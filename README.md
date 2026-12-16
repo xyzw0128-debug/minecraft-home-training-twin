@@ -2,6 +2,14 @@
 
 웹캠으로 스쿼트·플랭크·푸시업 자세를 판정하고, 인정된 동작만큼 마인크래프트 코스가 지어지고 캐릭터가 전진하는 홈트레이닝 디지털 트윈입니다.
 
+- **과목:** 한신대학교 2026학년도 2학기 자율지능 IoT 시스템 기말 프로젝트
+- **작성자:** 장성원
+- **데모 영상:** 업로드 후 링크 추가 예정
+
+![시작 광장, 스쿼트로 오르는 절벽, 플랭크로 놓는 다리, 완주 후 보물 창고](docs/images/demo_stages.jpg)
+
+*왼쪽 위부터 시작 광장, 1단계 절벽, 2단계 계곡, 완주 후 보물 창고 (난이도: 쉬움)*
+
 | 단계 | 운동 | 기본 목표 | 보상 |
 |---|---|---|---|
 | 1단계 절벽 | 스쿼트 | 5회 | 1회마다 석탄 1 |
@@ -14,7 +22,27 @@
 트윈 → Mobius /exercise_status → Pi가 1초마다 읽어 다음 운동으로 자동 전환
 ```
 
+<details>
+<summary>시스템 구성도 보기</summary>
+
+![Raspberry Pi 5, oneM2M IoT 서버, 디지털 트윈의 3계층 구성도](docs/images/architecture.png)
+
+</details>
+
 상세 설계는 [docs/architecture.md](docs/architecture.md)에 있습니다.
+
+## 빠른 시작
+
+마인크래프트, 서버, 카메라 없이 PC 한 대로 동작을 확인하는 방법입니다.
+
+1. [설치와 단위 테스트](#설치와-단위-테스트-pc)를 따라 설치합니다.
+2. 모의 운동으로 코스를 완주시킵니다. 마지막에 `단계=cleared`가 나오면 정상입니다.
+
+```powershell
+python tools/mock_exercise_sender.py --mode direct-twin --scenario full --fast --dry-rcon
+```
+
+실제 장비로 실행하려면 [내 환경에 맞게 바꿀 값](#내-환경에-맞게-바꿀-값) → [PC 서버 스택 기동](#pc-서버-스택-기동-순서) → [라즈베리파이 5 실행](#라즈베리파이-5-실행) 순서로 진행하세요. Pi가 없으면 마지막 단계 대신 [노트북 웹캠 단독 테스트](#노트북-웹캠-단독-테스트)를 씁니다.
 
 ## 시작 광장 제어판과 난이도
 
@@ -53,23 +81,67 @@ scripts/deploy_to_pi.ps1        Pi로 코드 전송 및 원격 테스트
 tests/                          단위 테스트
 models/README.md                MediaPipe Pose Landmarker 모델 다운로드 안내
 requirements.txt                PC/공용 Python 패키지 목록
+docs/                           상세 설계 문서와 이미지
 logs/                           실행 로그 (자동 생성)
 ```
 
 ## 설치와 단위 테스트 (PC)
 
-Python 3.11 이상에서 프로젝트 폴더를 열고 실행합니다.
+Python 3.11 이상이 필요합니다.
 
 ```powershell
-pip install mediapipe numpy "requests>=2.31" "paho-mqtt>=1.6" mcpi
+git clone https://github.com/xyzw0128-debug/minecraft-home-training-twin.git
+cd minecraft-home-training-twin
+pip install -r requirements.txt
 python -m unittest discover -s tests -v
+```
+
+웹캠으로 자세를 인식하려면 모델 파일(약 5.5 MB)도 받아야 합니다. 저장소에는 들어 있지 않습니다. 단위 테스트와 모의 시뮬레이터만 쓴다면 건너뛰어도 됩니다.
+
+```powershell
+curl.exe -fSL https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task -o models\pose_landmarker_lite.task
 ```
 
 테스트에는 카메라, Mobius, 마인크래프트 서버가 필요 없습니다. `pytest -q`로도 실행할 수 있습니다(`pip install pytest`).
 
-## 가장 빠른 확인: 모의 시뮬레이터
+## 내 환경에 맞게 바꿀 값
 
-Spigot만 켜고 `GuiltyDagger`로 `localhost`에 접속하면 Mobius, MySQL, Pi 없이 전체 코스를 볼 수 있습니다.
+저장소의 값은 개발 환경 기준입니다. 실제 장비로 실행하기 전에 바꾸세요. 따로 적지 않은 항목은 `config/settings.json`에 있습니다.
+
+| 항목 | 위치 | 현재 값 |
+|---|---|---|
+| 마인크래프트 플레이어 이름 | `player.name`과 `init_commands`, `extra_init_commands` 안의 이름 | `GuiltyDagger` |
+| PC의 LAN 주소 | `mobius.lan_host`, `network.pc_ip` | `192.168.75.25` |
+| &Cube가 접속할 PC 주소 | Pi에 설치한 &Cube의 `conf.js` → `cse.host` | `192.168.75.25` |
+| Pi 주소와 SSH 계정 | `network.pi_ip`, `network.pi_eth_ipv6`, `network.pi_ssh_user` | `192.168.75.9`, `lael` |
+| Pi 설치 경로 | `paths.pi_root`, `paths.pi_venv`, `paths.ncube_dir_pi` | `/home/lael/Project/...` |
+| 마인크래프트 서버 폴더 | `paths.minecraft_server_dir` | `C:\Projects\school\minecraft server` |
+| RCON 비밀번호 | 환경변수 `FIT_RCON_PASSWORD` | 아래 참고 |
+
+아래 명령 예시의 주소와 경로도 자신의 환경에 맞게 바꿔 실행하세요. 플레이어 이름을 바꾸면 `tests/test_key_motion.py`와 `tests/test_snbt_and_rcon.py`의 `PLAYER`도 같은 이름으로 바꿔야 단위 테스트가 통과합니다.
+
+### 마인크래프트 서버 설정
+
+Spigot 폴더의 `server.properties`에 다음 값이 필요합니다. 바꾼 뒤에는 서버를 재시작하세요.
+
+```properties
+enable-rcon=true
+rcon.port=25575
+rcon.password=<직접 정한 비밀번호>
+enable-command-block=true
+```
+
+같은 비밀번호를 환경변수로 등록하고 PowerShell을 새로 엽니다.
+
+```powershell
+setx FIT_RCON_PASSWORD "<직접 정한 비밀번호>"
+```
+
+> `settings.json`의 기본 비밀번호는 공개된 값이므로 실제 서버에 쓰지 마세요. 새 비밀번호도 `settings.json`에 적어 커밋하지 말고, 25575 포트는 외부에 열지 마세요.
+
+## 모의 시뮬레이터
+
+Spigot만 켜고 `player.name`에 적은 계정(기본 `GuiltyDagger`)으로 `localhost`에 접속하면 Mobius, MySQL, Pi 없이 전체 코스를 볼 수 있습니다.
 
 ```powershell
 python tools/mock_exercise_sender.py --mode direct-twin --scenario full
@@ -139,6 +211,7 @@ cd "C:\Projects\school\Mobius\Mobius-master"; node mobius.js
 cd "C:\Projects\school\minecraft server"; .\start.bat
 
 # 5. 트윈 (새 창, 프로젝트 폴더에서)
+#    FIT_RCON_PASSWORD를 setx로 등록하지 않았다면 이 줄도 실행
 $env:FIT_RCON_PASSWORD = '<server.properties의 rcon.password>'
 powershell -ExecutionPolicy Bypass -File scripts\start_pc_stack.ps1 -Rebuild
 ```
@@ -171,7 +244,7 @@ python tools/resource_browser_web.py --config config/settings.json --port 8090
 
 ## 노트북 웹캠 단독 테스트
 
-Pi와 &Cube 없이 노트북 웹캠으로 전체 흐름을 확인합니다. PC 스택과 트윈을 켠 뒤 실행하세요.
+Pi와 &Cube 없이 노트북 웹캠으로 전체 흐름을 확인합니다. [모델 파일](#설치와-단위-테스트-pc)을 받고 PC 스택과 트윈을 켠 뒤 실행하세요.
 
 ```powershell
 python -m device.exercise_device --direct-mobius --mobius-host 127.0.0.1
@@ -195,17 +268,23 @@ python -m device.exercise_device --dry-run --no-sync --mode squat --video squat.
 
 ## 라즈베리파이 5 실행
 
-### 배포
+처음이라면 **① 첫 배포(`-SkipTest`) → ② Pi 최초 준비 → ③ 실행** 순서로 진행합니다. Pi에 가상환경이 생기기 전에는 원격 테스트를 할 수 없기 때문입니다.
+
+### 배포 (PC에서 실행)
 
 ```powershell
+# 첫 배포
+powershell -ExecutionPolicy Bypass -File scripts\deploy_to_pi.ps1 -SkipTest
+
+# 최초 준비를 마친 뒤: 전송하고 Pi에서 단위 테스트까지 실행
 powershell -ExecutionPolicy Bypass -File scripts\deploy_to_pi.ps1
 ```
 
-유선 IPv6(`network.pi_eth_ipv6`)로 먼저 접속하고, 안 되면 Wi-Fi(`network.pi_ip`)를 씁니다. 주소를 고르려면 `-PiHost 192.168.75.9`, 원격 테스트를 생략하려면 `-SkipTest`를 붙입니다. `device/`, `config/settings.json`, 자세 판정 테스트만 전송합니다.
+유선 IPv6(`network.pi_eth_ipv6`)로 먼저 접속하고, 안 되면 Wi-Fi(`network.pi_ip`)를 씁니다. 주소를 고르려면 `-PiHost 192.168.75.9`, `device/`, `config/settings.json`, 자세 판정 테스트만 전송합니다.
 
 SSH 키가 없으면 비밀번호를 여러 번 묻습니다. IPv6 주소 끝의 `%8`은 이 PC의 이더넷 어댑터 번호이므로, 다른 PC에서는 `Get-NetAdapter`의 `ifIndex` 값으로 바꾸세요.
 
-### Pi 최초 준비 (한 번만)
+### Pi 최초 준비 (첫 배포 후 한 번만)
 
 ```bash
 cd /home/lael/Project/exercise_adventure_twin
@@ -231,7 +310,7 @@ venv/bin/python -m device.exercise_device --headless --web-preview 8080
 
 같은 네트워크의 브라우저에서 <http://192.168.75.9:8080>을 열면 골격, 각도, 카운트가 표시된 카메라 화면이 나옵니다. 인증이 없으므로 신뢰하는 LAN에서만 켜세요.
 
-카메라는 **몸의 측면**에서 머리부터 발목까지 보이도록 둡니다. 종료는 Pi에서 `q`, PC 트윈에서 `Ctrl+C`입니다.
+카메라는 **몸의 측면**에서 머리부터 발목까지 보이도록 둡니다. 종료는 Pi에서 `q`(`--headless`에서는 실행한 터미널에 입력) 또는 `Ctrl+C`, PC 트윈에서 `Ctrl+C`입니다.
 
 ## 자세 캘리브레이션
 
